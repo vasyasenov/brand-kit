@@ -1,0 +1,39 @@
+import { COLORS, FORMATS, TEMPLATES, ICONS, render, fabric, contrast, drawLogo, drawMark, logoH } from './kit.js'; import { LOGO, MARK } from './logo.js';
+const $ = (s) => document.querySelector(s), el = (t, a = {}) => Object.assign(document.createElement(t), a);
+const load = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(src)); i.src = src; });
+await Promise.all(['900 20px Wide', '600 20px Text'].flatMap((f) => ['Аa', '₽'].map((t) => document.fonts.load(f, t))));
+const P = Object.fromEntries(await Promise.all([18, 26, 23, 201].map(async (n) => ['p' + n, await load(`img/p${n}.webp`)])));
+const svg = (n, box, body) => { n.setAttribute('viewBox', box); n.innerHTML = body; };
+svg($('#logo'), `${LOGO.x} ${LOGO.y} ${LOGO.w} ${LOGO.h}`, `<path fill="#fff" fill-rule="evenodd" d="${LOGO.d}"/>`);
+{ const c = $('#hero'), f = fabric('pink'); c.width = 1800; c.height = 900; const x = c.getContext('2d'); x.drawImage(f, 0, 0); x.drawImage(f, 900, 0); }
+const small = (o, w) => { const c = el('canvas'); render(c, o); const s = el('canvas', { width: w, height: Math.round((w * c.height) / c.width) }); const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, s.width, s.height); return s; };
+const post = (tpl, color, extra = {}) => ({ tpl, color, format: 'post', ...extra });
+const FEED = [post('drop', 'pink', { photos: [P.p23] }), post('sizes', 'milk'), post('photo', 'graphite', { photos: [P.p18] }), post('review', 'graphite'), post('photo', 'pink', { photos: [P.p26], raster: true }), post('price', 'milk', { photos: [P.p23] }), post('photo', 'milk', { photos: [P.p201] }), post('wash', 'graphite'), post('drop', 'pink', { photos: [P.p26], fields: { title: 'Розовый', sub: 'Варёный хлопок' } })];
+const wait = () => new Promise((r) => setTimeout(r));
+for (const o of FEED) { const c = small(o, 600); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Пост: ' + TEMPLATES[o.tpl].name); $('#feed').append(c); await wait(); }
+
+// Редактор
+const st = { tpl: 'drop', format: 'post', color: 'pink', raster: false, fields: {}, photos: [P.p23, null] }, bank = Object.values(P);
+const radios = (id, list, label) => { $('#' + id).innerHTML = Object.keys(list).map((k) => `<label><input type="radio" name="${id}" value="${k}" ${st[id] === k ? 'checked' : ''}><span>${label(k)}</span></label>`).join(''); $('#' + id).onchange = (e) => { st[id] = e.target.value; if (id === 'tpl') { st.fields = {}; form(); } draw(); }; };
+radios('tpl', TEMPLATES, (k) => TEMPLATES[k].name); radios('format', FORMATS, (k) => FORMATS[k].name); radios('color', COLORS, (k) => `<i style="background:${COLORS[k].base}"></i>${COLORS[k].name}`);
+function form() {
+  const T = TEMPLATES[st.tpl]; $('#fields').replaceChildren(...Object.entries(T.fields).map(([k, [name, def]]) => { const l = el('label', { textContent: name }), i = el('input', { type: 'text', value: st.fields[k] ?? def, maxLength: 240, name: k }); i.oninput = () => { st.fields[k] = i.value; draw(); }; l.append(i); return l; }));
+  $('#ph').hidden = !T.photos; $('#photos').replaceChildren(...Array.from({ length: T.photos }, (_, n) => { const d = el('div', { className: 'slot' }); if (T.photos > 1) { d.append(el('b', { textContent: n ? 'После стирок' : 'До стирки' })); if (!n) { st.photos = [null, null]; } } else if (!st.photos[0]) st.photos[0] = P.p23;
+    if (T.photos === 1) for (const im of bank) { const b = el('button', { type: 'button' }); b.setAttribute('aria-pressed', st.photos[n] === im); b.setAttribute('aria-label', 'Выбрать фото'); b.append(el('img', { src: im.src, alt: '' })); b.onclick = () => { st.photos[n] = im; d.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); }; d.append(b); }
+    const up = el('label', { className: 'up' }), i = el('input', { type: 'file', accept: 'image/*' }), t = el('span', { textContent: 'Загрузить своё' }); up.append(t, i); i.onchange = async () => { const f = i.files[0]; if (!f) return; const u = URL.createObjectURL(f); try { st.photos[n] = await load(u); t.textContent = f.name.length > 22 ? f.name.slice(0, 20) + '…' : f.name; d.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', false)); draw(); } catch { note('Этот файл не открылся как фото. Подойдут JPG, PNG и WebP.'); } finally { URL.revokeObjectURL(u); } }; d.append(up); return d; }));
+}
+const note = (t) => { $('#msg').textContent = t; };
+let q = 0; const draw = () => { if (q) return; q = requestAnimationFrame(() => { q = 0; const r = render($('#pv'), { ...st, photos: [...st.photos], draft: true }); note(r.cuts.length ? 'Текст слишком длинный и обрезан. Сократите его.' : ''); }); };
+$('#raster').onchange = (e) => { st.raster = e.target.checked; draw(); }; $('#f').onsubmit = (e) => e.preventDefault();
+$('#dl').onclick = () => $('#pv').toBlob((b) => { const u = URL.createObjectURL(b), a = el('a', { href: u, download: `leskvi-${st.tpl}-${st.format}-набросок.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); });
+form(); draw();
+
+// Логотип, цвета, иконки
+const swatch = (w, h, key) => { const c = el('canvas', { width: w, height: h }), x = c.getContext('2d'); x.drawImage(fabric(key), 0, 0, w, h, 0, 0, w, h); return [c, x]; };
+for (const k of ['pink', 'graphite', 'milk']) { const [c, x] = swatch(560, 380, k); drawLogo(x, 120, 190 - logoH(320) / 2, 320, COLORS[k].ink); if (k === 'milk') c.className = 'lt'; $('#logos').append(c); }
+{ const c = el('canvas', { width: 560, height: 380 }), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(P.p201, 0, 30, 263, 178, 0, 0, 560, 380); const g = x.createLinearGradient(0, 140, 0, 380); g.addColorStop(0, '#26272b00'); g.addColorStop(1, '#26272bee'); x.fillStyle = g; x.fillRect(0, 0, 560, 380); drawLogo(x, 120, 270, 320, '#fff'); $('#logos').append(c); }
+{ const u = MARK.h, W = LOGO.w + 2 * u, H = LOGO.h + 2 * u, L = `<path d="${MARK.d}" fill="#e4165f" fill-opacity=".28" transform="translate(${-LOGO.x},${-LOGO.y}) `; svg($('#space'), `0 0 ${W} ${H}`, `<rect width="${W}" height="${H}" fill="#f8f5f2"/><rect x="${u}" y="${u}" width="${LOGO.w}" height="${LOGO.h}" fill="none" stroke="#e4165f" stroke-width=".7" stroke-dasharray="4 3"/><path fill="#26272b" fill-rule="evenodd" transform="translate(${u - LOGO.x},${u - LOGO.y})" d="${LOGO.d}"/><g fill="#e4165f" fill-opacity=".3"><rect x="${u}" y="0" width="5" height="${u}"/><rect x="0" y="${u}" width="${u}" height="5"/><rect x="${u}" y="${H - u}" width="5" height="${u}"/><rect x="${W - u}" y="${u}" width="${u}" height="5"/></g>`); }
+for (const [s, k, full] of [[200, 'graphite', 1], [120, 'pink', 1], [64, 'pink', 0], [40, 'graphite', 0]]) { const [c, x] = swatch(s * 2, s * 2, k); c.style.width = c.style.height = s + 'px'; if (full) { const w = s * 2 * 0.74; drawLogo(x, s - w / 2, s - logoH(w) / 2, w, '#fff'); } else { const w = s * 0.9; drawMark(x, s - w / 2, s - (w * MARK.h) / MARK.w / 2, w, '#fff'); } $('#ava').append(c); }
+for (const [k, c] of Object.entries(COLORS)) { const r = contrast(c.ink, c.base), d = el('div'); d.style.cssText = `color:${c.ink};background-image:url(${fabric(k).toDataURL('image/jpeg', 0.8)})`; d.innerHTML = `<b>${c.name}</b><span>${c.base.toUpperCase()}</span><span>Контраст с основой ${r.toFixed(1).replace('.', ',')}</span>`; $('#pal').append(d); }
+Object.entries(ICONS).forEach(([n, d], i) => { const k = ['pink', 'graphite', 'brown'][i % 3], [c, x] = swatch(240, 240, k); x.translate(55, 55); x.scale(1.3, 1.3); x.lineWidth = 6; x.lineJoin = x.lineCap = 'round'; x.strokeStyle = '#fff'; x.stroke(new Path2D(d)); const f = el('figure'); f.append(c, el('figcaption', { textContent: n })); $('#icons').append(f); });
+window.kit = { render, FORMATS, TEMPLATES, COLORS, st, draw, P }; document.body.dataset.ready = 1;
